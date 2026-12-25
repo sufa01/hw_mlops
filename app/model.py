@@ -74,7 +74,7 @@ def model_metadata():
     return {
         "name": MODEL_NAME,
         "versions": [MODEL_VERSION],
-        "platform": "onnx_onnx",
+        "platform": "onnx_onnxv1",
         "inputs": [
             {"name": classifier.input_name, "datatype": "FP32", "shape": [-1, 3, 224, 224]}
         ],
