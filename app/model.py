@@ -70,57 +70,15 @@ class MobileNetV3Classifier:
 classifier = MobileNetV3Classifier()
 
 
-def _shape_to_kserve(shape):
-    return [
-        dim if isinstance(dim, int) else -1
-        for dim in shape
-    ]
-
-
-
 def model_metadata():
-    if not classifier.ready or classifier.session is None:
-        return {
-            "name": MODEL_NAME,
-            "versions": [MODEL_VERSION],
-            "platform": "onnx_onnxv1",
-            "inputs": [
-                {
-                    "name": "input",
-                    "datatype": "FP32",
-                    "shape": [-1, 3, 224, 224],
-                }
-            ],
-            "outputs": [
-                {
-                    "name": "scores",
-                    "datatype": "FP32",
-                    "shape": [-1, 1000],
-                }
-            ],
-        }
-
-    inputs = classifier.session.get_inputs()
-    outputs = classifier.session.get_outputs()
-
     return {
         "name": MODEL_NAME,
         "versions": [MODEL_VERSION],
-        "platform": "onnx_onnxv1",
+        "platform": "onnx_onnx",
         "inputs": [
-            {
-                "name": item.name,
-                "datatype": "FP32",
-                "shape": _shape_to_kserve(item.shape),
-            }
-            for item in inputs
+            {"name": classifier.input_name, "datatype": "FP32", "shape": [-1, 3, 224, 224]}
         ],
         "outputs": [
-            {
-                "name": item.name,
-                "datatype": "FP32",
-                "shape": _shape_to_kserve(item.shape),
-            }
-            for item in outputs
+            {"name": classifier.output_name, "datatype": "FP32", "shape": [-1, 1000]}
         ],
     }

@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.model import (
     MODEL_NAME,
@@ -66,10 +67,12 @@ async def server_metadata() -> dict[str, Any]:
 
 
 @app.get("/v2/models/{model_name}")
+@app.get("/v2/models/{model_name}/versions/{version}")
 async def model_metadata_endpoint(
     model_name: str,
+    version: str = MODEL_VERSION,
 ) -> dict[str, Any]:
-    if model_name != MODEL_NAME:
+    if model_name != MODEL_NAME or version != MODEL_VERSION:
         raise HTTPException(
             status_code=404,
             detail="model not found",
@@ -79,8 +82,9 @@ async def model_metadata_endpoint(
 
 
 @app.get("/v2/models/{model_name}/ready")
-async def model_ready(model_name: str) -> JSONResponse:
-    if model_name != MODEL_NAME:
+@app.get("/v2/models/{model_name}/versions/{version}/ready")
+async def model_ready(model_name: str, version: str = MODEL_VERSION) -> JSONResponse:
+    if model_name != MODEL_NAME or version != MODEL_VERSION:
         raise HTTPException(
             status_code=404,
             detail="model not found",
@@ -101,12 +105,14 @@ async def model_ready(model_name: str) -> JSONResponse:
 
 
 @app.post("/v2/models/{model_name}/infer")
+@app.post("/v2/models/{model_name}/versions/{version}/infer")
 async def infer(
     model_name: str,
     request: Request,
+    version: str = MODEL_VERSION,
 ) -> dict[str, Any]:
 
-    if model_name != MODEL_NAME:
+    if model_name != MODEL_NAME or version != MODEL_VERSION:
         raise HTTPException(
             status_code=404,
             detail="model not found",
@@ -192,22 +198,21 @@ async def infer(
 
     expected = int(np.prod(shape))
 
-    if len(data) != expected:
+    try:
+        tensor = np.asarray(data, dtype=np.float32)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="data must contain numeric values",
+        ) from exc
+
+    if tensor.size != expected or tensor.shape not in ((expected,), tuple(shape)):
         raise HTTPException(
             status_code=400,
             detail=f"data length mismatch: expected {expected}",
         )
 
-    try:
-        tensor = np.asarray(
-            data,
-            dtype=np.float32,
-        ).reshape(shape)
-    except (TypeError, ValueError) as exc:
-        raise HTTPException(
-            status_code=400,
-            detail="data must contain numeric values",
-        ) from exc
+    tensor = tensor.reshape(shape)
 
     if not np.isfinite(tensor).all():
         raise HTTPException(
@@ -239,10 +244,10 @@ async def infer(
     }
 
 
-@app.exception_handler(HTTPException)
+@app.exception_handler(StarletteHTTPException)
 async def kserve_http_exception_handler(
     _: Request,
-    exc: HTTPException,
+    exc: StarletteHTTPException,
 ) -> JSONResponse:
     return JSONResponse(
         status_code=exc.status_code,
